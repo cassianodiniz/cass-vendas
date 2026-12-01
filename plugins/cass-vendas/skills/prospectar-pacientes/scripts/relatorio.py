@@ -31,9 +31,23 @@ REGRAS = [
 ]
 
 
-def conferir_mensagem(texto: str) -> list[tuple[str, str]]:
+# Quem pediu atendimento num comentário pode ouvir "atendo sim" ou "consulta": link e desconto continuam fora.
+OFERTA_LIBERADA = re.compile(r"https?://|www\.|\blink\b|desconto|promo", re.I)
+
+
+def sem_ponto_final(parte: str) -> str:
+    """Cada parte termina sem ponto final (fica mais informal). Ponto no meio da frase, "!", "?" e "..." ficam."""
+    parte = parte.strip()
+    if parte.endswith(".") and not parte.endswith(".."):
+        parte = parte[:-1].rstrip()
+    return parte
+
+
+def conferir_mensagem(texto: str, pediu_atendimento: bool = False) -> list[tuple[str, str]]:
     achados = []
     for nome, padrao in REGRAS:
+        if pediu_atendimento and nome.startswith("sem oferta"):
+            padrao = OFERTA_LIBERADA
         m = padrao.search(texto)
         if m:
             achados.append((nome, m.group(0)))
@@ -203,6 +217,7 @@ def planilha(caminho: Path, dados: dict, escolhidos: list[dict], reg: dict, cfg:
 
     # Aba 2: como usar.
     f = dados["funil"]
+    minimo = dados.get("configuracao", {}).get("min_seguidores") or cfg.get("min_seguidores", 1000)
     como = [
         ["Como usar esta planilha"],
         [f"Prospecção de @{cfg['eu']} · rodada {dados['rodada'].replace('_', ' ')} (horário de Brasília)"],
@@ -211,22 +226,29 @@ def planilha(caminho: Path, dados: dict, escolhidos: list[dict], reg: dict, cfg:
         [f"1. Li os {dados['posts_lidos']} posts mais recentes do seu perfil e dos concorrentes: "
          + ", ".join(dados["contas_lidas"]) + "."],
         [f"2. Juntei {f['interacoes_lidas']} curtidas e comentários, de {f['pessoas_unicas']} pessoas diferentes."],
-        [f"3. Conferi {f['conferidas']} perfis e tirei quem tem {cfg.get('min_seguidores', 2000)} seguidores ou menos, "
+        [f"3. Consultei {f.get('perfis_consultados', f['conferidas'])} perfis e conferi {f['conferidas']}. "
+         f"O filtro tira quem tem {minimo} seguidores ou menos, "
          "quem vende na mesma área (nutrição, treino, estética, suplemento), marca ou loja."
-         + (f" Somei {f.get('vistos_antes_sem_mensagem', 0) + f.get('vieram_da_fila_da_rodada_anterior', 0)} pessoas de rodadas anteriores que ainda não tinham mensagem."
-            if f.get('vistos_antes_sem_mensagem', 0) + f.get('vieram_da_fila_da_rodada_anterior', 0) else "")],
+         + (f" Reaproveitei {f['vistos_antes_sem_mensagem']} perfis já conferidos e disponíveis para abordagem."
+            if f.get('vistos_antes_sem_mensagem') else "")
+         + (f" Ficaram {f['ficaram_na_fila_para_a_proxima_rodada']} perfis pendentes de consulta."
+            if f.get('ficaram_na_fila_para_a_proxima_rodada') else "")],
         [f"4. Sobraram {f['passaram_no_filtro']} pessoas. As {len(escolhidos)} da aba \"Leads de hoje\" têm mensagem pronta."],
         [""],
         ["Como abordar (os 4 elementos da primeira mensagem)"],
         ["1. Nome + hora do dia: \"Oi, Carol, boa tarde!\""],
         ["2. O motivo: por que você está chamando. Se a pessoa interagiu no SEU perfil, diga o que ela fez. "
-         "Se veio de concorrente, o motivo vem do perfil dela (nunca diga onde você a achou)."],
+         "Se veio de concorrente, o motivo vem do perfil dela. Exceção: quem fez uma pergunta ou contou uma dificuldade "
+         "num comentário recebe a resposta, dizendo onde ela perguntou."],
         ["3. O relacionamento: um fato do perfil dela e, se couber, uma pergunta leve sobre esse fato."],
         ["4. O dia + o tchau: \"Se precisar de algo, conta comigo. Uma boa terça pra vc!\""],
-        ["Sem oferta, sem link e sem falar de consulta na primeira mensagem. O objetivo é só ela responder."],
+        ["Sem oferta, sem link e sem falar de consulta na primeira mensagem. O objetivo é só ela responder. "
+         "Exceção: quem perguntou preço, consulta ou se você atende online recebe a resposta."],
         [""],
         ["Ordem de envio"],
-        ["Comece pelo topo: quem comentou no seu perfil, depois quem curtiu, depois quem veio dos concorrentes."],
+        ["Comece pelo topo: quem pediu atendimento num comentário, depois quem fez uma pergunta ou contou uma dificuldade, "
+         "depois quem comentou no seu perfil, quem curtiu e quem veio dos concorrentes."],
+        ["Cada parte da mensagem tem o próprio botão de copiar no painel: no Direct, cole e envie uma linha por vez."],
         ["Mande de 8 a 10 por dia, num horário fixo, com as notificações desligadas."],
         [""],
         ["Depois de enviar"],
@@ -236,7 +258,7 @@ def planilha(caminho: Path, dados: dict, escolhidos: list[dict], reg: dict, cfg:
         ["Respondeu: responda do tamanho que ela respondeu e faça uma pergunta fácil sobre a rotina dela. "
          "Quando ela contar uma dificuldade, acolha e ofereça ajuda dizendo o que ela ganha."],
     ]
-    titulos = {1: 4, 4: 5, 10: 5, 17: 5, 21: 5}
+    titulos = {1: 4, 4: 5, 10: 5, 17: 5, 22: 5}
     aba2 = _aba(como, [120], cabecalho_na_linha=None, filtro=False, estilos_por_linha=titulos)
 
     # Aba 3: todos os encontrados nesta rodada.
@@ -260,6 +282,15 @@ def planilha(caminho: Path, dados: dict, escolhidos: list[dict], reg: dict, cfg:
 
 # ---------------------------------------------------------------- painel HTML
 
+def _sinal_painel(lead: dict) -> dict | None:
+    """O comentário que deu prioridade ao lead, para a nutri conferir a resposta antes de enviar."""
+    s = lead.get("sinal")
+    if not s or not s.get("comentario"):
+        return None
+    onde = "no seu post" if s["lado"] == "eu" else f"num post de @{s['conta']}"
+    return {"tipo": s["tipo"], "comentario": s["comentario"], "onde": onde}
+
+
 def painel(caminho: Path, dados: dict, escolhidos: list[dict], cfg: dict) -> None:
     modelo = (ASSETS / "painel.html").read_text(encoding="utf-8")
     por_origem = {"Comentou no seu": 0, "Curtiu no seu": 0, "Comentou em concorrente": 0, "Curtiu em concorrente": 0}
@@ -274,13 +305,14 @@ def painel(caminho: Path, dados: dict, escolhidos: list[dict], cfg: dict) -> Non
         else:
             por_origem["Curtiu em concorrente"] += 1
     payload = {
-        "perfil": cfg["eu"], "publico": cfg.get("publico") or "", "minimo": cfg.get("min_seguidores", 2000),
+        "perfil": cfg["eu"], "publico": cfg.get("publico") or "",
+        "minimo": dados.get("configuracao", {}).get("min_seguidores") or cfg.get("min_seguidores", 1000),
         "rodada": dados["rodada"], "gerado": datetime.now(FUSO).strftime("%d/%m/%Y às %Hh%M"),
         "contas": dados["contas_lidas"], "posts": dados["posts_lidos"], "funil": dados["funil"],
         "descartes": dados.get("descartes_por_motivo", {}), "por_origem": por_origem,
         "leads": [{"n": n, "perfil": l["perfil"], "link": l["link"], "nome": l["nome"], "seguidores": l["seguidores"],
                    "origem": l["origem"], "nota": l["nota"], "porque": l["porque"], "fez": _o_que_fez(l),
-                   "partes": l["partes"]} for n, l in enumerate(escolhidos, 1)],
+                   "partes": l["partes"], "sinal": _sinal_painel(l)} for n, l in enumerate(escolhidos, 1)],
     }
     js = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     caminho.write_text(modelo.replace("/*DADOS*/null", js), encoding="utf-8")

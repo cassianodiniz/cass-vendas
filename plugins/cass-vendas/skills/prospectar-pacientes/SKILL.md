@@ -30,6 +30,7 @@ Antes de qualquer outra coisa, rode `perfil` (sem opções: só mostra, não gra
 
 1. Sem perfil salvo: "Qual é o seu @ no Instagram?" Com perfil salvo: "Sigo com o @fulana?"
 2. "Eu leio quem curtiu e comentou nos perfis @a, @b e @c. Quer adicionar algum concorrente ou trocar algum desses?" Liste os concorrentes salvos desse @; sem nada salvo, os três padrão: @nutrilucasstein, @dralainemoser e @nutrijoaomuzzy.
+3. Pergunte se ela quer informar alguns @s de pacientes atuais. Se informar, após a coleta procure conexões entre esses perfis e quem interagiu nos posts dela, tire os pacientes atuais da lista de abordagem e combine se ela prefere pedir uma apresentação ou abordar a pessoa diretamente. Se ela definir uma condição de indicação, use-a no texto para o paciente atual.
 
 Grave a resposta: `perfil --eu @dela --concorrentes @novo1 @novo2` (soma à lista atual ou aos três padrão), `--tirar @x` para remover um, `--sem-padrao --concorrentes @a @b` para trocar todos. Trocar de @ carrega as preferências daquele @, nunca as de outra pessoa.
 
@@ -49,21 +50,21 @@ Primeira rodada desse perfil (o `perfil` mostra `"falta": ["publico"]`):
 2. Proponha em uma linha quem é o paciente dela e as palavras que esse paciente põe na bio. Exemplo: "Pelo seu perfil, o seu paciente é quem treina e quer ganhar massa ou melhorar o desempenho, em Porto Alegre ou online. Vou priorizar quem tem na bio: treino, crossfit, corrida, academia, atleta. Está certo?"
 3. Com o sim (ou a correção dela): `perfil --publico "..." --palavras treino,crossfit,corrida --cidade "Porto Alegre"`. Cidade só se ela atende presencial.
 
-Rodadas seguintes: mostre o público salvo e pergunte se continua o mesmo.
+Rodadas seguintes: mostre o público salvo e o mínimo de seguidores. Se uma configuração antiga ainda mostrar 1.500, ofereça o novo padrão e use `perfil --min-seguidores 1000` se ela aceitar.
 
-O lead precisa ter mais de 2.000 seguidores (2.000 exatos fica fora). Só mude com `--min-seguidores` se ela pedir.
+O lead precisa ter mais de 1.000 seguidores (1.000 exatos fica fora). O script atualiza os mínimos antigos ainda identificados como padrão. Só personalize com `--min-seguidores` se ela pedir.
 
 ### 4. Custo e coleta
 
 1. Rode `estimar` e diga a ela: "Esta rodada deve custar uns US$ X no Apify (`custo_provavel_usd`), e eu travo o gasto em no máximo US$ T (`teto_usd`). Você tem US$ Y este mês. Posso rodar?"
-2. Teto maior que a sobra: rode de novo com `--posts 1 --curtidas 30 --max-perfis 60` e mostre o novo teto. Ainda não cabe: pare e diga que o saldo do mês não cobre esta rodada.
-3. Com o sim: rode `coletar` com as mesmas opções. Leva de 2 a 10 minutos; avise que está coletando.
+2. Teto maior que a sobra: rode de novo com `--posts 1 --curtidas 30 --comentarios 20` e mostre o novo teto. Ainda não cabe: diga que o saldo não cobre a rodada e, se houver fila, ofereça conferir só um lote dela (veja Fila).
+3. Com o sim: rode `coletar` com as mesmas opções e `--teto-usd` igual ao teto aprovado. Avise que o tempo varia com a quantidade de perfis. O script reúne as interações por pessoa, reaproveita perfis já conferidos e consulta todos os novos, inclusive a fila, em lotes de até 120. Comentários mudam a prioridade. Dados que o Apify não entregar ficam na fila.
 
 ### 5. Escolher e escrever
 
 Abra `references/abordagem.md` e siga. Depois:
 
-1. Leia os `leads` que o `coletar` devolveu. Eles já vêm na ordem de envio (grupo de origem primeiro, nota depois). Pegue os primeiros, até 10 (ou o número que ela pediu). Leia a bio de cada um:
+1. Leia os `leads` que o `coletar` devolveu. Se a saída vier cortada, abra `rodada.json` na pasta da rodada e leia o começo de `leads`. Eles já vêm na ordem de envio: quem pediu atendimento num comentário, depois quem perguntou ou contou uma dificuldade (no seu post antes do concorrente), depois a origem, e a nota dentro de cada grupo. Quem tem `sinal` traz o comentário que deu a prioridade. Pegue os primeiros, até 10 (ou o número que ela pediu). Leia a bio de cada um:
    - motivo com `CONFIRA`: decida pela bio se é pessoa (fica) ou negócio (sai);
    - quem a referência manda tirar: `marcar @perfil --status descartado --obs "motivo"`;
    - sem fato para o relacionamento nesta rodada: deixe de fora sem marcar nada (continua disponível).
@@ -75,7 +76,7 @@ Abra `references/abordagem.md` e siga. Depois:
 
 3. Antes de rodar o relatório, confira cada mensagem você mesmo, parte por parte:
    - parte 1 tem o primeiro nome e a saudação do horário de agora;
-   - parte 2: veio do seu perfil, diz o que a pessoa fez e em qual post; veio de concorrente, diz quem você é e um fato do perfil dela, sem citar concorrente nem comentário;
+   - parte 2: veio do seu perfil, diz o que a pessoa fez e em qual post; veio de concorrente, diz quem você é e um fato do perfil dela, sem citar concorrente nem comentário; tem `sinal` de dúvida, cita a pergunta (e, se foi em concorrente, o @ dele) e responde em uma frase; tem `sinal` de pedido de atendimento, responde no seu post e não cita a pergunta em concorrente (detalhes em `references/abordagem.md`);
    - parte 3 tem um fato do perfil e no máximo uma pergunta sobre esse fato;
    - parte 4 tem o dia da semana de hoje e o tchau.
 4. Rode `relatorio --mensagens <pasta da rodada>/mensagens.json`. Ele faz a conferência mecânica (palavras, oferta, emoji, tamanho, saudação, dia, @ de concorrente, etapa no registro) e só gera os arquivos se todas passarem. Recusou: corrija as mensagens apontadas e rode de novo. Recusou duas vezes a mesma pessoa: tire-a da lista desta rodada sem marcar nada.
@@ -83,10 +84,10 @@ Abra `references/abordagem.md` e siga. Depois:
 ### 6. Entregar
 
 1. Abra o painel no navegador (`open` no Mac, `start` no Windows) e diga onde estão a planilha e o painel (caminho completo).
-2. No chat, uma linha por pessoa, numerada, na ordem de envio: nome, link do perfil, de onde veio e, em uma frase, por que ela. Logo abaixo, a mensagem num bloco só dela, pronta para copiar.
+2. No chat, uma linha por pessoa, numerada, na ordem de envio: nome, link do perfil, de onde veio e, em uma frase, por que ela. Logo abaixo, a mensagem num bloco só dela, pronta para copiar. Quem tem `sinal`: mostre o comentário dela acima da mensagem, para a nutri conferir a resposta.
 3. Feche com: "No painel, marque Abordei ou Ignorado em cada lead e use Copiar para a skill, depois cole aqui. Ou me diz quais você enviou (ex.: 1, 3, 5) que eu registro."
 
-Se a coleta devolveu poucos leads, diga por quê com os números do `funil` e de `descartes_por_motivo`, e sugira ler mais posts ou outro concorrente. Não baixe o mínimo de seguidores por conta própria.
+Se houve falha na consulta de perfis ou ficaram pessoas na fila, informe quantas foram conferidas, quantas ficaram pendentes e que é possível continuar pela Fila. Se a coleta completa devolveu poucos leads, explique pelos números do `funil` e de `descartes_por_motivo`, e sugira ler mais posts ou outro concorrente. Não baixe o mínimo de seguidores por conta própria.
 
 Ela pede para ver a lista de novo: abra o painel da rodada (está na pasta). Rodar o `relatorio` de novo com as mesmas pessoas só funciona na mesma rodada; numa rodada nova, quem já foi sugerido não volta.
 
@@ -110,11 +111,11 @@ Rode `pendentes`.
 
 ## Fila
 
-A fila é o arquivo `~/prospectar-pacientes/<perfil>/fila.json`: pessoas que já foram lidas (curtiram ou comentaram) mas ainda não tiveram bio e seguidores conferidos, porque a rodada tem um limite de perfis conferidos (`--max-perfis`, padrão 120). O `coletar` já puxa a fila sozinha no começo de cada rodada.
+A fila é o arquivo `~/prospectar-pacientes/<perfil>/fila.json`. Guarda pessoas que interagiram e ainda aguardam a consulta de perfil. Inclui a fila das versões antigas e os perfis para os quais o Apify não entregou dados. O `coletar` inclui a fila de cada rodada.
 
 1. Conte a fila: `conferir-fila --so-estimar` mostra quantas pessoas há (`na_fila`) e o custo (`custo_provavel_usd`, `teto_usd`). Não gasta nada.
 2. Diga a ela o custo e o saldo (`status`) e pergunte se pode rodar.
-3. Com o sim: `conferir-fila` (aceita `--max-perfis`). Confere só os perfis da fila, sem ler posts nem curtidas, e devolve os leads no mesmo formato do `coletar`. Fila vazia: ele para e avisa.
+3. Com o sim: `conferir-fila` com as mesmas opções da estimativa e `--teto-usd` igual ao teto aprovado. Confere toda a fila sem reler posts nem interações. Para conferir só uma quantidade escolhida por causa do orçamento, use `--max-perfis N` na estimativa e na execução. Fila vazia: ele para e avisa.
 4. Siga pelo passo 5 da Rodada (escolher e escrever).
 
 ## Resumo
@@ -128,13 +129,15 @@ Rode `resumo --dias 7` (ou o período que ela pedir). Mostre abordagens, respost
 | `coletar` diz "nenhum post com interação" | Nenhuma conta lida teve post recente, fora os fixados, com curtida ou comentário visível (conta fechada, sem posts ou sem interação). Diga quais (`contas_sem_posts`) e peça outro concorrente. |
 | Uma conta em `contas_sem_posts`, as outras ok | Siga com as outras e avise qual ficou de fora. |
 | Erro do Apify no meio da coleta | Mostre o erro real. Saldo não cobre: diga e pare. Outro erro: rode `coletar` mais uma vez (avise que pode gastar de novo até o teto); falhou de novo, pare e mostre o erro. |
+| `falha_na_consulta_de_perfis` ou “o Apify retornou mais interações que o previsto” | Mostre o erro real e o que já foi conferido. Retome as consultas pela Fila após confirmar o novo custo com ela. |
+| “o teto da rodada subiu” | Mostre a nova estimativa e espere a aprovação dela. A coleta ainda não começou. |
 | `python3` não existe | Diga que a skill precisa do Python 3.9 ou mais novo instalado e pare. |
 | Erro "sem acesso à internet neste ambiente" ou "não consegui gravar" (sandbox do Codex) | O script precisa de rede (api.apify.com) e de gravar em `~/prospectar-pacientes` e `~/.config/prospectar-pacientes`. Se o ambiente oferece pedir permissão para sair do sandbox, rode o mesmo comando de novo pedindo. Não oferece, ou ela negou: explique que a coleta não roda neste modo e que ela precisa abrir o Codex com acesso à rede e a essas pastas; pare. |
 | `relatorio` diz que a rodada é de outro @ | Confirme com ela qual @ usar e rode `perfil --eu @certo` antes. |
 
 ## Limites
 
-- Só dados públicos, lidos pelo Apify. Não entre no Instagram com a conta dela e não use extensão logada para coletar: a Meta proíbe coleta automática e a restrição cairia na conta dela. A coleta pelo Apify também vai contra os termos da Meta. Diga isso na primeira rodada, sem prometer que não há risco.
+- Use dados públicos na busca. Os @s de pacientes que ela fornecer são referência para essa rodada. Não exponha quem é paciente no painel ou numa mensagem de abordagem direta. Não entre no Instagram com a conta dela e não use extensão logada para coletar. A Meta proíbe coleta automática, inclusive pelo Apify. Diga isso na primeira rodada.
 - Nunca envie mensagem por ela. Ela copia, cola e envia.
-- O registro fica só no computador dela (`~/prospectar-pacientes/`). Não copie para repositório, nuvem ou grupo. O registro guarda perfil, nome, bio, seguidores, origem, posts em que a pessoa interagiu, nota, etapa e datas. O comentário que a pessoa escreveu fica só no arquivo da rodada.
+- O registro fica só no computador dela (`~/prospectar-pacientes/`). Não copie para repositório, nuvem ou grupo. O registro guarda perfil, nome, bio, seguidores, origem, posts em que a pessoa interagiu, nota, etapa e datas. O texto do comentário pode ficar na fila e no arquivo da rodada.
 - Sem promessa de resultado e sem comentário sobre corpo ou peso, em nenhuma mensagem (regra do Conselho de Nutricionistas e respeito básico).

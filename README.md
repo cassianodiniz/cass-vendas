@@ -6,10 +6,11 @@ Plugin com skills de vendas para nutricionistas. Funciona no Claude Code e no Co
 
 **`prospectar-pacientes`**: acha pacientes em potencial no Instagram entre quem curtiu e comentou nos posts recentes do seu perfil e de perfis concorrentes.
 
-- Pergunta o seu @ e os concorrentes no começo de cada rodada.
+- Começa pelo seu @ e pelos concorrentes. Se quiser buscar conexões com quem interagiu nos seus posts, informe alguns @s de pacientes atuais.
 - Lê o seu perfil e confirma com você quem é o seu paciente.
 - Coleta as curtidas e os comentários pelo Apify, com a **sua** chave.
-- Tira quem tem 2.000 seguidores ou menos, quem vende na mesma área, marcas e lojas.
+- Consulta todos os perfis novos da rodada em lotes de até 120. A fila mantém os perfis que ainda aguardam dados.
+- Tira quem tem 1.000 seguidores ou menos, quem vende na mesma área, marcas e lojas.
 - Escreve a primeira mensagem de cada pessoa em 4 partes, sem oferta.
 - Entrega uma planilha Excel e um painel HTML com botão de copiar.
 - Guarda um registro no seu computador para não sugerir a mesma pessoa duas vezes e lembra quem retomar.
@@ -19,7 +20,7 @@ A skill **não envia mensagem**: você copia, cola e envia. Ela não entra no In
 ## O que você precisa
 
 - Python 3.9 ou mais novo.
-- Uma conta no [Apify](https://apify.com) e a sua chave (Settings > API & Integrations > Personal API tokens). O plano grátis dá US$ 5 por mês; uma rodada pequena gasta perto de US$ 0,50. A skill mostra o custo e pede o seu sim antes de coletar.
+- Uma conta no [Apify](https://apify.com) e a sua chave (Settings > API & Integrations > Personal API tokens). A skill mostra o custo estimado e pede o seu sim antes de coletar. O custo varia com a quantidade de interações e perfis.
 
 Na primeira rodada a skill abre um arquivo de texto para você colar a chave. A chave fica só no seu computador, em `~/.config/prospectar-pacientes/apify.txt`. Não cole a chave no chat.
 
@@ -47,6 +48,6 @@ Peça em linguagem normal: "prospecta pacientes pra mim", "quais pacientes eu ab
 
 ## Dados e limites
 
-- Só dados públicos, lidos pelo Apify. A coleta automática vai contra os termos de uso da Meta; use por sua conta e risco.
+- A busca usa dados públicos. Os @s de pacientes que você informar são referência para a rodada. A coleta automática vai contra os termos de uso da Meta.
 - O registro das pessoas fica só no seu computador, em `~/prospectar-pacientes/`. Não copie para nuvem nem compartilhe.
 - Nenhuma mensagem promete resultado ou comenta corpo e peso.

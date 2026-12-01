@@ -58,7 +58,15 @@
   .card .corpo{display:grid;grid-template-columns:1fr 1.25fr;gap:16px;padding:14px 16px}
   .card .info p{margin:0 0 8px;font-size:13.5px}
   .card .info .r{color:var(--muted);display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
-  .msg .seg{border-left:4px solid;padding:3px 10px;margin:0 0 6px;background:var(--soft);border-radius:0 6px 6px 0}
+  .msg .linha{display:flex;gap:8px;align-items:stretch;margin:0 0 6px}
+  .msg .seg{flex:1;border-left:4px solid;padding:3px 10px;background:var(--soft);border-radius:0 6px 6px 0}
+  button.cp{flex:0 0 38px;display:flex;align-items:center;justify-content:center;padding:0;background:transparent;color:inherit;border:1px solid var(--line)}
+  button.cp svg{width:18px;height:18px}
+  button.cp.ok{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:700}
+  .coment{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0 0 10px;background:transparent;font-size:13.5px}
+  .coment .et{display:inline-block;background:var(--quente);color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:700;margin-bottom:4px}
+  .coment q{display:block;font-style:italic}
+  .coment small{color:var(--muted)}
   .msg .seg small{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   .msg .seg.s1{border-left-color:var(--e1)} .msg .seg.s2{border-left-color:var(--e2)} .msg .seg.s3{border-left-color:var(--e3)} .msg .seg.s4{border-left-color:var(--e4)}
   .botoes{display:flex;gap:8px;margin-top:10px}
@@ -100,7 +108,7 @@
 
   <section>
     <h2>Como a lista foi montada</h2>
-    <p class="sub">Cada etapa filtra a anterior. No fim sobra só quem vale a sua mensagem.</p>
+    <p class="sub">Veja quem interagiu, quantos perfis foram consultados e quantos já estavam conferidos de outras rodadas.</p>
     <div class="funil" id="funil"></div>
   </section>
 
@@ -115,15 +123,15 @@
     <p class="sub">Toda mensagem abaixo tem estas quatro partes, cada uma com a sua cor. O objetivo da primeira mensagem é só a pessoa responder: nada de oferta, link ou consulta.</p>
     <div class="elementos">
       <div class="el el1"><h3>1. Nome + hora do dia</h3><p>"Oi, Carol, boa tarde!" Mostra que é uma pessoa escrevendo, não um robô.</p></div>
-      <div class="el el2"><h3>2. O motivo</h3><p>Por que você está chamando agora. Se ela interagiu no seu perfil, diga o que ela fez. Se veio de concorrente, o motivo sai do perfil dela.</p></div>
-      <div class="el el3"><h3>3. O relacionamento</h3><p>Um fato do perfil dela e, se couber, uma pergunta leve sobre esse fato. Nunca sobre dificuldade ou hábito.</p></div>
+      <div class="el el2"><h3>2. O motivo</h3><p>Por que você está chamando agora. Se ela interagiu no seu perfil, diga o que ela fez. Se veio de concorrente, o motivo sai do perfil dela. Se ela fez uma pergunta num comentário, responda a pergunta.</p></div>
+      <div class="el el3"><h3>3. O relacionamento</h3><p>Um fato do perfil dela e, se couber, uma pergunta leve sobre esse fato. Dificuldade ou hábito, só quando foi ela que perguntou.</p></div>
       <div class="el el4"><h3>4. O dia + o tchau</h3><p>"Se precisar de algo, conta comigo. Uma boa terça pra vc!" Fecha leve, sem cobrar resposta.</p></div>
     </div>
   </section>
 
   <section>
     <h2>Leads de hoje, na ordem de envio</h2>
-    <p class="sub">Copie a mensagem, abra o perfil, cole no Direct e envie. Marque <b>Abordei</b> ou <b>Ignorado</b> em cada lead (o painel lembra neste navegador). Depois use <b>Copiar para a skill</b> e cole no chat.</p>
+    <p class="sub">Abra o perfil e, no Direct, copie e envie uma parte por vez com o botão ao lado de cada uma. Quem tem a etiqueta <b>Confira a resposta</b> fez uma pergunta: leia o comentário e confira a resposta antes de enviar. Marque <b>Abordei</b> ou <b>Ignorado</b> em cada lead (o painel lembra neste navegador). Depois use <b>Copiar para a skill</b> e cole no chat.</p>
     <div class="barra-filtro" id="filtros"></div>
     <div class="leads" id="leads"></div>
     <p class="vazio" id="vazio" hidden>Nenhum lead neste filtro.</p>
@@ -164,14 +172,19 @@ $("kpis").innerHTML = [
 const etapas = [
   [f.interacoes_lidas, "Interações lidas", "curtidas e comentários nos posts"],
   [f.pessoas_unicas, "Pessoas diferentes", "sem repetir quem interagiu mais de uma vez"],
-  [f.conferidas, "Perfis conferidos", "seguidores e bio de cada pessoa nova (até o limite da rodada)"],
-  ...((f.vieram_da_fila_da_rodada_anterior || 0) + (f.vistos_antes_sem_mensagem || 0) ? [[
-    (f.vieram_da_fila_da_rodada_anterior || 0) + (f.vistos_antes_sem_mensagem || 0), "Somadas de rodadas anteriores",
-    "pessoas que ficaram para depois ou ainda não tinham mensagem (não saem das etapas acima)"]] : []),
+  ...(f.vieram_da_fila_da_rodada_anterior ? [[
+    f.vieram_da_fila_da_rodada_anterior, "Adicionadas da fila anterior", "pessoas da fila que não apareceram nas interações de hoje"]] : []),
+  ...(f.perfis_consultados == null ? [] : [[f.perfis_consultados, "Perfis enviados para consulta", "compara com o número de perfis que o Apify devolveu"]]),
+  [f.conferidas, "Perfis conferidos agora", "seguidores e bio verificados nesta rodada"],
+  ...(f.ficaram_na_fila_para_a_proxima_rodada ? [[
+    f.ficaram_na_fila_para_a_proxima_rodada, "Pendentes na fila",
+    "perfis ainda sem dados, disponíveis para uma nova consulta"]] : []),
+  ...(f.vistos_antes_sem_mensagem ? [[
+    f.vistos_antes_sem_mensagem, "Perfis reaproveitados", "já conferidos antes e ainda disponíveis para abordagem"]] : []),
   [f.passaram_no_filtro, "Passaram no filtro", `mais de ${num(DADOS.minimo)} seguidores, não vende na mesma área, não é marca`],
   [DADOS.leads.length, "Lista de hoje", "as melhores, com mensagem pronta"],
 ];
-const topo = Math.max(1, etapas[0][0]);
+const topo = Math.max(1, ...etapas.map(([n]) => n));
 $("funil").innerHTML = etapas.map(([n, r, s]) =>
   `<div class="etapa"><div class="rot">${r}<small>${s}</small></div>
    <div><div class="barra" style="width:${Math.max(4, 100 * n / topo)}%">${num(n)}</div></div></div>`).join("");
@@ -180,10 +193,16 @@ const calor = {"Comentou no seu":"c-quente","Curtiu no seu":"c-morno","Comentou 
 $("origens").innerHTML = Object.entries(DADOS.por_origem).map(([r, n]) =>
   `<div class="orig"><span class="chip ${calor[r]}">${r}</span><div><b>${num(n)}</b> pessoas</div></div>`).join("");
 
+const ICONE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="12" height="12" rx="2.5"/><rect x="3" y="9" width="12" height="12" rx="2.5"/></svg>`;
 const rot = ["Nome + hora", "O motivo", "O relacionamento", "O dia + o tchau"];
 $("leads").innerHTML = DADOS.leads.map(l => {
   const chip = l.origem === "seu perfil" ? `<span class="chip c-quente">Seu perfil</span>` : `<span class="chip c-frio">Concorrente</span>`;
-  const segs = l.partes.map((t, i) => `<div class="seg s${i + 1}"><small>${rot[i]}</small>${esc(t)}</div>`).join("");
+  const segs = l.partes.map((t, i) => `<div class="linha"><button class="cp" data-n="${l.n}" data-parte="${i}" title="Copiar esta parte" aria-label="Copiar a parte ${i + 1}">${ICONE}</button>
+    <div class="seg s${i + 1}"><small>${rot[i]}</small>${esc(t)}</div></div>`).join("");
+  const s = l.sinal;
+  const coment = s ? `<div class="coment"><span class="et">Confira a resposta</span>
+    <small>${s.tipo === "compra" ? "Pediu atendimento" : "Perguntou ou contou uma dificuldade"} ${esc(s.onde)}:</small>
+    <q>${esc(s.comentario)}</q></div>` : "";
   return `<article class="card" id="lead-${l.n}">
     <div class="cab"><div><span class="num">${l.n}.</span><b>${esc(l.nome || l.perfil)}</b> · <a href="${esc(l.link)}" target="_blank" rel="noopener">@${esc(l.perfil)}</a></div>
       <div>${chip} <span class="chip c-frio">${num(l.seguidores)} seguidores</span></div></div>
@@ -192,9 +211,8 @@ $("leads").innerHTML = DADOS.leads.map(l => {
         <p><span class="r">O que ela fez</span>${esc(l.fez).replace(/\n/g, "<br>")}</p>
         <p><span class="r">Por que ela</span>${esc(l.porque)}</p>
       </div>
-      <div class="msg">${segs}
-        <div class="botoes"><button data-n="${l.n}">Copiar mensagem</button>
-        <a class="btn sec" href="${esc(l.link)}" target="_blank" rel="noopener">Abrir perfil</a>
+      <div class="msg">${coment}${segs}
+        <div class="botoes"><a class="btn" href="${esc(l.link)}" target="_blank" rel="noopener">Abrir perfil</a>
         <button class="st ab" data-st="abordei" data-n="${l.n}" data-status>Abordei</button>
         <button class="st ig" data-st="ignorado" data-n="${l.n}" data-status>Ignorado</button></div>
       </div>
@@ -253,9 +271,9 @@ document.querySelectorAll("button[data-status]").forEach(b => b.addEventListener
 }));
 pinta();
 
-document.querySelectorAll("button[data-n]:not([data-status])").forEach(b => b.addEventListener("click", async () => {
+document.querySelectorAll("button.cp").forEach(b => b.addEventListener("click", async () => {
   const l = DADOS.leads.find(x => x.n == b.dataset.n);
-  const texto = l.partes.join("\n");
+  const texto = l.partes[+b.dataset.parte];
   let ok = false;
   try { await navigator.clipboard.writeText(texto); ok = true; }
   catch (e) {
@@ -263,8 +281,10 @@ document.querySelectorAll("button[data-n]:not([data-status])").forEach(b => b.ad
     try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
     t.remove();
   }
-  b.textContent = ok ? "Copiada!" : "Não copiou: selecione o texto ao lado e copie";
-  setTimeout(() => b.textContent = "Copiar mensagem", ok ? 1600 : 4000);
+  b.classList.toggle("ok", ok);
+  b.textContent = ok ? "✓" : "!";
+  b.title = ok ? "Copiada" : "Não copiou: selecione o texto ao lado e copie";
+  setTimeout(() => { b.classList.remove("ok"); b.innerHTML = ICONE; b.title = "Copiar esta parte"; }, ok ? 1500 : 4000);
 }));
 
 const d = Object.entries(DADOS.descartes).sort((a, b) => b[1] - a[1]);

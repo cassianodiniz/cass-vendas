@@ -12,8 +12,8 @@ própria nutricionista. Não entra no Instagram e não usa a conta de ninguém.
     python3 prospectar.py perfil                     # mostra a configuração atual
     python3 prospectar.py ler-perfil [@perfil]       # bio e posts recentes, para entender o público-alvo
     python3 prospectar.py estimar [opções do coletar]
-    python3 prospectar.py coletar [--posts 2] [--curtidas 60] [--comentarios 40] [--max-perfis 120]
-    python3 prospectar.py conferir-fila [--max-perfis 120] [--so-estimar]   # confere só quem está na fila, sem reler posts
+    python3 prospectar.py coletar [--posts 2] [--curtidas 60] [--comentarios 40] [--teto-usd X]
+    python3 prospectar.py conferir-fila [--max-perfis N] [--so-estimar] [--teto-usd X]
     python3 prospectar.py relatorio --mensagens mensagens.json [--rodada ultima]
     python3 prospectar.py marcar --status abordado @a @b [--obs "..."]
     python3 prospectar.py pendentes
@@ -51,8 +51,10 @@ ARQ_CHAVE = Path.home() / ".config" / "prospectar-pacientes" / "apify.txt"
 CHAVES_EXTRAS: list[Path] = []
 
 CONCORRENTES_PADRAO = ["nutrilucasstein", "dralainemoser", "nutrijoaomuzzy"]
-MIN_SEGUIDORES = 2000
+MIN_SEGUIDORES = 1000
+MINIMOS_ANTIGOS = (1500, 2000)
 MAX_SEGUIDORES = 100_000
+PERFIS_POR_LOTE = 120
 
 ETAPAS = ["visto", "sugerido", "abordado", "segundo-toque", "respondeu", "virou-paciente", "encerrado", "descartado"]
 
@@ -76,6 +78,14 @@ REVISAR = [r"cl[ií]nica", r"consult[oó]rio"]
 
 # Calor de cada origem (comentário antes de curtida, seu perfil antes do concorrente).
 CALOR = {("eu", "comentou"): 6, ("eu", "curtiu"): 5, ("concorrente", "comentou"): 4, ("concorrente", "curtiu"): 3}
+
+# Comentário que pede atendimento (preço, consulta, online) vai para o topo da lista, em qualquer perfil.
+# Abaixo dele, comentário com dúvida ou dificuldade: a dúvida no seu post vem antes da dúvida em concorrente.
+COMPRA = re.compile(r"quanto (custa|cobra|[ée])|\bvalor(es)?\b|\bpre[çc]os?\b|\bconsultas?\b|atende(s)? (online|em\b|onde|presencial)"
+                    r"|\bagend(a|ar|amento)\b|como (eu )?(marc[oa]|fa[çc]o pra (ser|virar|me consultar))|ser (sua )?paciente", re.I)
+DIFICULDADE = re.compile(r"\?|n[ãa]o consigo|tenho dificuldade|preciso muito|me ajuda|como (se )?faz|como fa[çc]o|n[ãa]o sei"
+                         r"|sempre erro|travei|desisto", re.I)
+CALOR_SINAL = {"compra": 10, ("duvida", "eu"): 9, ("duvida", "concorrente"): 8}
 
 
 # ---------------------------------------------------------------- utilidades
@@ -123,6 +133,9 @@ def cfg_do_perfil(eu: str) -> dict:
     if cfg is None:  # versão antiga guardava tudo no arquivo geral; só vale para o mesmo @
         cfg = {k: v for k, v in geral.items() if k != "eu"} if geral.get("eu") == eu else {}
     cfg["eu"] = eu
+    cfg.setdefault("min_seguidores", MIN_SEGUIDORES)
+    if cfg["min_seguidores"] in MINIMOS_ANTIGOS and not cfg.get("min_revisado"):
+        cfg["min_seguidores"] = MIN_SEGUIDORES
     return cfg
 
 
@@ -237,7 +250,7 @@ def cmd_status(a) -> int:
 
 
 def apify(coletor: str, entrada: dict, teto_usd: float) -> list[dict]:
-    """Roda um coletor e espera o fim. Chave recusada ou sem crédito: tenta a próxima."""
+    """Roda um coletor e espera o fim. Troca de chave apenas se o Apify recusar a criação."""
     lista = chaves()
     if not lista:
         sair("nenhuma chave do Apify. Rode: configurar")
@@ -245,10 +258,12 @@ def apify(coletor: str, entrada: dict, teto_usd: float) -> list[dict]:
     for i, (_, chave) in enumerate(lista, 1):
         cab = {"Authorization": "Bearer " + chave, "Content-Type": "application/json"}
         q = urllib.parse.urlencode({"waitForFinish": 60, "maxTotalChargeUsd": f"{max(teto_usd, TETO_MINIMO):.2f}"})
+        run_iniciou = False
         try:
             req = urllib.request.Request(f"https://api.apify.com/v2/acts/{coletor}/runs?{q}",
                                          data=json.dumps(entrada).encode(), headers=cab, method="POST")
             with urllib.request.urlopen(req, timeout=90) as r:
+                run_iniciou = True
                 run = json.loads(r.read().decode())["data"]
             inicio = time.time()
             while run.get("status") in ("READY", "RUNNING"):
@@ -259,8 +274,6 @@ def apify(coletor: str, entrada: dict, teto_usd: float) -> list[dict]:
                     run = json.loads(r.read().decode())["data"]
             if run.get("status") != "SUCCEEDED":
                 ultimo = f"chave nº {i}: o coletor terminou como {run.get('status')} ({run.get('statusMessage') or ''})"
-                if "credit" in (run.get("statusMessage") or "").lower() or "limit" in (run.get("statusMessage") or "").lower():
-                    continue
                 break
             req = urllib.request.Request(
                 f"https://api.apify.com/v2/datasets/{run['defaultDatasetId']}/items?clean=true&format=json", headers=cab)
@@ -270,7 +283,7 @@ def apify(coletor: str, entrada: dict, teto_usd: float) -> list[dict]:
         except urllib.error.HTTPError as e:
             corpo = e.read().decode(errors="replace")[:300]
             ultimo = f"chave nº {i}: HTTP {e.code} {corpo}"
-            if e.code in (401, 402, 403, 429):
+            if not run_iniciou and e.code in (401, 402, 403, 429):
                 continue
             break
         except (urllib.error.URLError, TimeoutError) as e:
@@ -305,7 +318,7 @@ def cmd_perfil(a) -> int:
         cfg["cidade"] = a.cidade
     if a.min_seguidores is not None:
         cfg["min_seguidores"] = a.min_seguidores
-    cfg.setdefault("min_seguidores", MIN_SEGUIDORES)
+        cfg["min_revisado"] = True  # escolha dela: não migra mais
     if not cfg.get("eu"):
         sair("diga primeiro o seu perfil: perfil --eu @seuperfil")
     cfg["concorrentes"] = [c for c in cfg.get("concorrentes", []) if c != cfg["eu"]]
@@ -354,49 +367,55 @@ def tetos(a, n_contas: int) -> dict:
         "posts": n_contas * (a.posts + 3) * PRECO[POSTS] * 1.5,
         "comentarios": posts * a.comentarios * PRECO[ENGAJAMENTO] * 1.5 if a.comentarios > 0 else 0,
         "curtidas": posts * a.curtidas * PRECO[ENGAJAMENTO] * 1.5 if a.curtidas > 0 else 0,
-        "conferir_perfis": a.max_perfis * PRECO[PERFIS] * 1.5,
     }
 
 
-def estimativa(a, n_contas: int) -> dict:
+def teto_cobranca(valor: float) -> float:
+    return round(max(valor, TETO_MINIMO), 2)
+
+
+def lotes_de_perfis(perfis):
+    for inicio in range(0, len(perfis), PERFIS_POR_LOTE):
+        yield perfis[inicio:inicio + PERFIS_POR_LOTE]
+
+
+def teto_perfis(n: int) -> float:
+    return sum(teto_cobranca(len(lote) * PRECO[PERFIS] * 1.5) for lote in lotes_de_perfis(range(n)))
+
+
+def estimativa(a, n_contas: int, perfis_na_fila: int) -> dict:
     posts = n_contas * a.posts
-    engaj = posts * (a.curtidas + a.comentarios)
+    engaj = posts * (max(0, a.curtidas) + max(0, a.comentarios))
+    total_perfis = engaj + perfis_na_fila
     t = tetos(a, n_contas)
-    provavel = sum(v / 1.5 for v in t.values())
-    teto = sum(max(v, TETO_MINIMO) for v in t.values() if v > 0)
+    provavel = sum(v / 1.5 for v in t.values()) + total_perfis * PRECO[PERFIS]
+    teto = sum(teto_cobranca(v) for v in t.values() if v > 0) + teto_perfis(total_perfis)
     return {"contas": n_contas, "posts_lidos": posts, "interacoes_maximas": engaj,
-            "perfis_conferidos_no_maximo": a.max_perfis,
+            "perfis_conferidos_no_maximo": total_perfis, "perfis_na_fila": perfis_na_fila,
             "custo_provavel_usd": round(provavel, 2), "teto_usd": round(teto, 2),
-            "explicacao": "custo_provavel_usd: se todos os posts tiverem curtidas e comentários até o limite. "
-                          "teto_usd: o máximo que o script deixa o Apify cobrar nesta rodada, somando as 4 chamadas."}
+            "explicacao": "O teto inclui a leitura de um perfil por interação prevista, mais a fila. "
+                          "Interações repetidas e perfis já conferidos não geram novas consultas de perfil."}
 
 
-def estimativa_fila(a) -> dict:
+def estimativa_fila(a, total_fila: int) -> dict:
     """Custo de conferir só a fila (sem ler posts nem interações)."""
-    cfg = config()
-    pasta = pasta_do_perfil(cfg)
-    reg = ler_json(pasta / "registro.json", {})
-    fila = [p for p in ler_json(pasta / "fila.json", {}) if p not in reg]
-    n = min(len(fila), a.max_perfis)
-    return {"na_fila": len(fila), "perfis_conferidos_no_maximo": n,
+    n = min(total_fila, a.max_perfis) if a.max_perfis else total_fila
+    return {"na_fila": total_fila, "perfis_conferidos_no_maximo": n,
             "custo_provavel_usd": round(n * PRECO[PERFIS], 2),
-            "teto_usd": round(max(n * PRECO[PERFIS] * 1.5, TETO_MINIMO) if n else 0, 2),
+            "teto_usd": round(teto_perfis(n), 2),
             "explicacao": "conferir-fila só confere bio e seguidores de quem está na fila. Não lê posts nem curtidas."}
 
 
-def cmd_conferir_fila(a) -> int:
-    a.so_fila = True
-    if a.so_estimar:
-        mostrar(estimativa_fila(a))
-        return 0
-    return cmd_coletar(a)
+def ler_fila(pasta: Path, registro: dict, contas: set[str]) -> dict:
+    return {p: its for p, its in ler_json(pasta / "fila.json", {}).items() if p not in registro and p not in contas}
 
 
 def cmd_estimar(a) -> int:
     cfg = config()
-    pasta_do_perfil(cfg)
+    pasta = pasta_do_perfil(cfg)
     contas = contas_alvo(a, cfg)
-    est = estimativa(a, len(contas))
+    fila = ler_fila(pasta, ler_json(pasta / "registro.json", {}), {c for c, _ in contas} | {cfg["eu"]})
+    est = estimativa(a, len(contas), len(fila))
     est["contas_lidas"] = [f"@{c} ({t})" for c, t in contas]
     mostrar(est)
     return 0
@@ -411,6 +430,34 @@ def nao_e_paciente(x: dict) -> str | None:
     return None
 
 
+def sinal(i: dict) -> str:
+    """"compra", "duvida" ou "" para uma interação. Só comentário tem sinal."""
+    if i.get("tipo") != "comentou":
+        return ""
+    if i.get("sinal") in ("compra", "duvida"):  # já classificado (vem do registro, sem o texto)
+        return i["sinal"]
+    texto = i.get("comentario") or ""
+    if COMPRA.search(texto):
+        return "compra"
+    if DIFICULDADE.search(texto):
+        return "duvida"
+    return ""
+
+
+def calor(i: dict) -> int:
+    s = sinal(i)
+    if s == "compra":
+        return CALOR_SINAL["compra"]
+    if s == "duvida":
+        return CALOR_SINAL[("duvida", i["lado"])]
+    return CALOR[(i["lado"], i["tipo"])]
+
+
+def com_sinal(its: list[dict]) -> list[dict]:
+    """Grava o sinal em cada interação (o registro guarda o sinal, nunca o texto do comentário)."""
+    return [{**i, "sinal": sinal(i)} for i in its]
+
+
 def avaliar(x: dict, interacoes: list[dict], cfg: dict) -> tuple[int, list[str], str | None]:
     """Nota de 0 a 10 e motivo de descarte (ou None)."""
     seg = x.get("followersCount") or 0
@@ -422,6 +469,11 @@ def avaliar(x: dict, interacoes: list[dict], cfg: dict) -> tuple[int, list[str],
         return 0, [], fora
     melhor = max(CALOR[(i["lado"], i["tipo"])] for i in interacoes)
     nota, motivos = melhor, []
+    sinais = {sinal(i) for i in interacoes}
+    if "compra" in sinais:
+        motivos.append("PEDIU ATENDIMENTO num comentário (preço, consulta ou online)")
+    elif "duvida" in sinais:
+        motivos.append("DÚVIDA OU DIFICULDADE num comentário")
     texto = " ".join(str(x.get(k) or "") for k in ("fullName", "biography", "businessCategoryName")).lower()
     for padrao in REVISAR:
         m = re.search(padrao, texto)
@@ -447,7 +499,7 @@ def avaliar(x: dict, interacoes: list[dict], cfg: dict) -> tuple[int, list[str],
     if cfg.get("cidade") and cfg["cidade"].lower() in bio:
         nota += 1
         motivos.append(f"cidade: {cfg['cidade']}")
-    if not bio.strip():
+    if not bio.strip() and not sinais & {"compra", "duvida"}:  # com dúvida, o comentário faz o papel do fato da bio
         nota -= 2
         motivos.append("bio vazia")
     if x.get("private"):
@@ -457,24 +509,80 @@ def avaliar(x: dict, interacoes: list[dict], cfg: dict) -> tuple[int, list[str],
 
 
 def grupo(f: dict) -> int:
-    """Ordem de envio: comentou no seu > curtiu no seu > comentou em concorrente > curtiu em concorrente."""
-    return max(CALOR[(i["lado"], i["tipo"])] for i in f["interacoes"])
+    """Ordem de envio: pediu atendimento > dúvida no seu > dúvida em concorrente > comentou no seu > curtiu no seu
+    > comentou em concorrente > curtiu em concorrente."""
+    return max(calor(i) for i in f["interacoes"])
+
+
+def sinal_do_lead(its: list[dict]) -> dict | None:
+    """A interação que dá prioridade ao lead (pedido de atendimento ou dúvida), para a mensagem e o painel."""
+    melhores = sorted((i for i in its if sinal(i)), key=lambda i: -calor(i))
+    if not melhores:
+        return None
+    i = melhores[0]
+    return {"tipo": sinal(i), "lado": i["lado"], "conta": i["conta"], "post": i["post"],
+            "legenda_do_post": i.get("legenda_do_post", ""), "comentario": i.get("comentario", "")}
 
 
 def para_registro(ficha: dict) -> dict:
     """O registro guarda só o necessário: o comentário da pessoa fica no arquivo da rodada."""
     r = dict(ficha)
-    r["interacoes"] = [{k: i[k] for k in ("tipo", "conta", "lado", "post", "legenda_do_post")} for i in ficha["interacoes"]]
+    r["interacoes"] = [{k: i.get(k, "") for k in ("tipo", "conta", "lado", "post", "legenda_do_post", "sinal")}
+                       for i in ficha["interacoes"]]
+    r.pop("sinal", None)
     return r
+
+
+def comentarios_da_rodada(pasta: Path, rodada: str) -> dict:
+    """Lê cada rodada uma vez para recuperar os comentários dos perfis já conferidos."""
+    dados = ler_json(pasta / "rodadas" / rodada / "rodada.json", {})
+    return {f["perfil"]: f.get("interacoes") or []
+            for f in dados.get("leads", []) + dados.get("descartados", [])}
+
+
+def juntar_interacoes(primeiras: list[dict], outras: list[dict]) -> list[dict]:
+    unicas = {}
+    for i in primeiras + outras:
+        chave = (i["post"], i["tipo"], i.get("comentario") or "")
+        unicas.setdefault(chave, i)
+    return list(unicas.values())
+
+
+def passou_com_novo_minimo(ficha: dict, minimo: int) -> bool:
+    seguidores = ficha.get("seguidores") or 0
+    return not ficha.get("descartado_em") and seguidores > minimo and any(
+        ficha.get("obs") == f"{antigo} seguidores ou menos ({seguidores})" for antigo in MINIMOS_ANTIGOS
+    )
+
+
+def criar_pasta_da_rodada(pasta: Path, momento: datetime) -> Path:
+    base = momento.strftime("%Y-%m-%d_%Hh%M")
+    rodada = pasta / "rodadas" / base
+    indice = 1
+    while True:
+        try:
+            rodada.mkdir(parents=True)
+            return rodada
+        except FileExistsError:
+            indice += 1
+            rodada = pasta / "rodadas" / f"{base}_{indice:04d}"
 
 
 def cmd_coletar(a) -> int:
     cfg = config()
     pasta = pasta_do_perfil(cfg)
-    so_fila = getattr(a, "so_fila", False)
+    so_fila = a.cmd == "conferir-fila"
     contas = [] if so_fila else contas_alvo(a, cfg)
-    est = estimativa_fila(a) if so_fila else estimativa(a, len(contas))
+    lidas = {c for c, _ in contas}
     reg = ler_json(pasta / "registro.json", {})
+    fila_antiga = ler_fila(pasta, reg, lidas | {cfg["eu"]})
+    est = estimativa_fila(a, len(fila_antiga)) if so_fila else estimativa(a, len(contas), len(fila_antiga))
+    if so_fila and a.so_estimar:
+        mostrar(est)
+        return 0
+    teto_aprovado = getattr(a, "teto_usd", None)
+    if teto_aprovado is not None and est["teto_usd"] > teto_aprovado:
+        sair(f"o teto da rodada subiu para US$ {est['teto_usd']:.2f}; confirme o valor antes de coletar")
     momento = agora()
 
     if so_fila:  # conferir-fila: não lê posts nem interações; só confere os perfis que estão na fila
@@ -515,43 +623,56 @@ def cmd_coletar(a) -> int:
                                    "nome": x.get("user.full_name") or ""})
 
     # 3. Pessoas novas: tira as próprias contas lidas e quem já está no registro.
-    lidas = {c for c, _ in contas}
     por_pessoa: dict[str, list[dict]] = {}
     for i in interacoes:
-        if i["perfil"] in lidas:
+        if i["perfil"] in lidas or i["perfil"] == cfg["eu"]:
             continue
         por_pessoa.setdefault(i["perfil"], []).append(i)
     pessoas_desta_coleta = len(por_pessoa)
-    # Quem não coube no limite da rodada anterior volta para a fila (se ainda não está no registro).
-    fila_antiga = ler_json(pasta / "fila.json", {})
-    da_fila = 0
+    da_fila = sum(p not in por_pessoa for p in fila_antiga)
     for p, its in fila_antiga.items():
-        if p not in reg and p not in lidas and p not in por_pessoa:
-            por_pessoa[p] = its
-            da_fila += 1
-    # Quem foi conferido antes e ainda não recebeu mensagem pronta (etapa "visto") continua disponível.
-    vistos = {p: f for p, f in reg.items() if f.get("etapa") == "visto"}
+        por_pessoa[p] = juntar_interacoes(por_pessoa.get(p, []), its)
+    # Usa os dados já conferidos, incluindo quem caiu apenas no corte antigo de seguidores.
+    vistos = {p: f for p, f in reg.items() if p not in lidas and p != cfg["eu"] and
+              (f.get("etapa") == "visto" or
+               (f.get("etapa") == "descartado" and passou_com_novo_minimo(f, cfg["min_seguidores"])))}
     ja_no_registro = sorted(p for p in por_pessoa if p in reg and p not in vistos)
     novos = {p: its for p, its in por_pessoa.items() if p not in reg}
     # Perfil fechado mostra bio e seguidores: é conferido, só que depois dos abertos de mesmo calor.
-    fila = sorted(novos, key=lambda p: (-max(CALOR[(i["lado"], i["tipo"])] for i in novos[p]),
+    fila = sorted(novos, key=lambda p: (-max(calor(i) for i in novos[p]),
                                         bool(novos[p][0]["privado"]), -len(novos[p])))
-    conferir, sobra = fila[:a.max_perfis], fila[a.max_perfis:]
+    limite = a.max_perfis if so_fila else None
+    conferir = fila[:limite]
     if so_fila and not conferir:
         sair("a fila está vazia: ninguém para conferir. Rode: coletar")
+    if len(conferir) > est["perfis_conferidos_no_maximo"]:
+        gravar_json(pasta / "fila.json", novos)
+        sair("o Apify retornou mais interações que o previsto. Os perfis ficaram na fila. "
+             "Use conferir-fila --so-estimar para cotar a leitura sem coletar as interações novamente.")
 
     # 4. Conferir seguidores e bio de quem sobrou.
     achados = {}
-    if conferir:
-        for x in apify(PERFIS, {"usernames": conferir}, teto_usd=len(conferir) * PRECO[PERFIS] * 1.5):
-            if x.get("username"):
-                achados[x["username"].lower()] = x
+    consultados = 0
+    falha_perfis = False
+    for lote in lotes_de_perfis(conferir):
+        consultados += len(lote)
+        try:
+            dados_perfis = apify(PERFIS, {"usernames": lote}, teto_usd=len(lote) * PRECO[PERFIS] * 1.5)
+        except SystemExit:
+            falha_perfis = True
+            break
+        solicitados = set(lote)
+        for x in dados_perfis:
+            p = (x.get("username") or "").lower()
+            if p in solicitados and isinstance(x.get("followersCount"), int) and not x.get("error"):
+                achados[p] = x
+    sobra = {p: novos[p] for p in fila if p not in achados}
 
-    stamp = momento.strftime("%Y-%m-%d_%Hh%M")
-    rodada = pasta / "rodadas" / stamp
+    rodada = criar_pasta_da_rodada(pasta, momento)
+    stamp = rodada.name
     leads, descartados = [], []
     for p in conferir:
-        its = novos[p]
+        its = com_sinal(novos[p])
         x = achados.get(p)
         if not x:
             continue
@@ -561,7 +682,8 @@ def cmd_coletar(a) -> int:
             "seguidores": x.get("followersCount"), "posts": x.get("postsCount"),
             "bio": " ".join((x.get("biography") or "").split())[:400],
             "origem": "seu perfil" if any(i["lado"] == "eu" for i in its) else "concorrente",
-            "interacoes": [{k: i[k] for k in ("tipo", "conta", "lado", "post", "legenda_do_post", "comentario")} for i in its],
+            "interacoes": [{k: i[k] for k in ("tipo", "conta", "lado", "post", "legenda_do_post", "comentario", "sinal")} for i in its],
+            "sinal": sinal_do_lead(its),
             "privado": bool(x.get("private")), "verificado": bool(x.get("verified")),
             "nota": nota, "motivos": motivos, "etapa": "descartado" if fora else "visto", "obs": fora or "",
             "visto_em": hoje(), "rodada": stamp,
@@ -571,17 +693,21 @@ def cmd_coletar(a) -> int:
 
     # Vistos de rodadas anteriores: voltam à lista sem gastar crédito, com as interações novas somadas.
     anteriores = 0
+    comentarios_por_rodada = {}
     for p, f in vistos.items():
-        its = list(f.get("interacoes") or [])
-        for i in por_pessoa.get(p, []):
-            if not any(j["post"] == i["post"] and j["tipo"] == i["tipo"] for j in its):
-                its.append({k: i.get(k, "") for k in ("tipo", "conta", "lado", "post", "legenda_do_post", "comentario")})
+        rodada_antiga = f.get("rodada") or ""
+        if rodada_antiga not in comentarios_por_rodada:
+            comentarios_por_rodada[rodada_antiga] = comentarios_da_rodada(pasta, rodada_antiga)
+        antigos = comentarios_por_rodada[rodada_antiga].get(p) or f.get("interacoes") or []
+        its = com_sinal(juntar_interacoes(antigos, por_pessoa.get(p, [])))
         if not its:
             continue
         x = {"username": p, "fullName": f.get("nome"), "followersCount": f.get("seguidores"), "biography": f.get("bio"),
              "private": f.get("privado"), "verified": f.get("verificado")}
         nota, motivos, fora = avaliar(x, its, cfg)
         ficha = {**f, "interacoes": [{**{"comentario": ""}, **i} for i in its], "nota": nota, "motivos": motivos,
+                 "etapa": "visto", "obs": "" if f.get("etapa") == "descartado" else f.get("obs", ""),
+                 "sinal": sinal_do_lead(its),
                  "origem": "seu perfil" if any(i["lado"] == "eu" for i in its) else "concorrente", "rodada": stamp,
                  "de_rodada_anterior": True}
         if fora:
@@ -592,14 +718,14 @@ def cmd_coletar(a) -> int:
             anteriores += 1
         reg[p] = para_registro(ficha)
     leads.sort(key=lambda f: (-grupo(f), -f["nota"], -(f["seguidores"] or 0)))
-    gravar_json(pasta / "registro.json", reg)
-    gravar_json(pasta / "fila.json", {p: novos[p] for p in sobra})
-
     funil = {
         "interacoes_lidas": len(interacoes), "pessoas_unicas": pessoas_desta_coleta,
         "vieram_da_fila_da_rodada_anterior": da_fila, "ja_estavam_no_registro": len(ja_no_registro),
+        "perfis_a_conferir": len(fila), "perfis_consultados": consultados, "sem_dados_do_perfil": consultados - len(achados),
         "conferidas": len(achados), "ficaram_na_fila_para_a_proxima_rodada": len(sobra),
         "vistos_antes_sem_mensagem": anteriores, "passaram_no_filtro": len(leads),
+        "pediram_atendimento": sum(1 for f in leads if (f.get("sinal") or {}).get("tipo") == "compra"),
+        "com_duvida": sum(1 for f in leads if (f.get("sinal") or {}).get("tipo") == "duvida"),
     }
     motivos_descarte: dict[str, int] = {}
     for d in descartados:
@@ -608,9 +734,12 @@ def cmd_coletar(a) -> int:
     resumo = {"rodada": stamp, "pasta": str(rodada), "perfil": cfg["eu"], "contas_lidas": [f"@{c}" for c in lidas],
               "contas_sem_posts": sem_posts, "posts_lidos": len(posts), "funil": funil,
               "descartes_por_motivo": motivos_descarte, "teto_de_custo_usd": est["teto_usd"],
+              "falha_na_consulta_de_perfis": falha_perfis,
               "configuracao": {k: cfg.get(k) for k in ("publico", "palavras", "cidade", "min_seguidores")}}
     gravar_json(rodada / "rodada.json", {**resumo, "leads": leads, "descartados": descartados})
-    mostrar({**resumo, "leads": [{k: f.get(k) for k in ("perfil", "nome", "seguidores", "origem", "nota", "motivos", "bio", "privado")}
+    gravar_json(pasta / "registro.json", reg)
+    gravar_json(pasta / "fila.json", sobra)
+    mostrar({**resumo, "leads": [{k: f.get(k) for k in ("perfil", "nome", "seguidores", "origem", "nota", "motivos", "bio", "privado", "sinal")}
                                   | {"o_que_fez": [f"{i['tipo']} em @{i['conta']}" + (f": \"{i['comentario']}\"" if i["comentario"] else "")
                                                    + (f" (post: {i['legenda_do_post'][:80]})" if i["lado"] == "eu" else "")
                                                    for i in f["interacoes"]]}
@@ -661,14 +790,19 @@ def cmd_relatorio(a) -> int:
         if not isinstance(partes, list) or len(partes) != 4 or not all(isinstance(t, str) and t.strip() for t in partes):
             erros.append(f"@{p}: a mensagem precisa ter as 4 partes (nome e hora, motivo, relacionamento, dia e tchau)")
             continue
-        texto = "\n".join(t.strip() for t in partes)
-        for regra, achou in relatorio.conferir_mensagem(texto) + relatorio.conferir_partes(partes):
+        partes = [relatorio.sem_ponto_final(t) for t in partes]
+        texto = "\n".join(partes)
+        sin = por_perfil[p].get("sinal") or {}
+        for regra, achou in relatorio.conferir_mensagem(texto, pediu_atendimento=sin.get("tipo") == "compra") \
+                + relatorio.conferir_partes(partes):
             erros.append(f"@{p}: {regra} ({achou})")
-        citado = [c for c in concorrentes if c in texto.lower().replace("@", "")]
+        # Só a dúvida feita em post de concorrente pode citar aquele concorrente (de onde veio a pergunta).
+        pode = sin.get("conta") if sin.get("tipo") == "duvida" and sin.get("lado") == "concorrente" else None
+        citado = [c for c in concorrentes if c != pode and c in texto.lower().replace("@", "")]
         if citado:
-            erros.append(f"@{p}: a mensagem cita o concorrente @{citado[0]}; o motivo sai do perfil da pessoa")
+            erros.append(f"@{p}: a mensagem cita o concorrente @{citado[0]}; só a dúvida feita num post dele pode citá-lo")
         lead = dict(por_perfil[p])
-        lead["partes"] = [t.strip() for t in partes]
+        lead["partes"] = partes
         lead["mensagem"] = texto
         lead["porque"] = (m.get("porque") if isinstance(m, dict) else "") or "; ".join(lead["motivos"])
         escolhidos.append(lead)
@@ -778,14 +912,16 @@ def main() -> int:
         s.add_argument("--posts", type=int, default=2, help="posts recentes por conta (padrão 2)")
         s.add_argument("--curtidas", type=int, default=60, help="curtidas lidas por post (padrão 60)")
         s.add_argument("--comentarios", type=int, default=40, help="comentários lidos por post (padrão 40)")
-        s.add_argument("--max-perfis", type=int, default=120, help="pessoas conferidas no máximo (padrão 120)")
         s.add_argument("--so-eu", action="store_true")
         s.add_argument("--so-concorrentes", action="store_true")
+        if nome == "coletar":
+            s.add_argument("--teto-usd", type=float, help="teto já aprovado para a rodada")
         s.set_defaults(f=func)
     s = sub.add_parser("conferir-fila", help="confere só quem está na fila (fila.json), sem ler posts nem curtidas")
-    s.add_argument("--max-perfis", type=int, default=120, help="pessoas conferidas no máximo (padrão 120)")
+    s.add_argument("--max-perfis", type=int, help="confere só esta quantidade da fila (por padrão, confere toda a fila)")
     s.add_argument("--so-estimar", action="store_true", help="mostra o custo e não gasta nada")
-    s.set_defaults(f=cmd_conferir_fila)
+    s.add_argument("--teto-usd", type=float, help="teto já aprovado para a fila")
+    s.set_defaults(f=cmd_coletar)
     s = sub.add_parser("relatorio")
     s.add_argument("--mensagens", required=True, help="JSON {\"@perfil\": {\"partes\": [4 textos], \"porque\": \"...\"}}")
     s.add_argument("--rodada", default="ultima")
@@ -800,6 +936,8 @@ def main() -> int:
     s.add_argument("--dias", type=int, default=30)
     s.set_defaults(f=cmd_resumo)
     a = ap.parse_args()
+    if a.cmd == "conferir-fila" and a.max_perfis is not None and a.max_perfis < 1:
+        ap.error("--max-perfis precisa ser maior que zero")
     try:
         return a.f(a)
     except PermissionError as e:

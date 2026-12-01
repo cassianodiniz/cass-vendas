@@ -4,12 +4,15 @@ Abra este arquivo antes de escrever qualquer mensagem da rodada. O método é So
 
 ## Ordem de envio (do mais quente para o mais frio)
 
-1. Comentou num post seu.
-2. Curtiu um post seu.
-3. Comentou num post de concorrente.
-4. Curtiu um post de concorrente.
+1. Pediu atendimento num comentário, no seu post ou num de concorrente: perguntou preço, valor, consulta, se atende online ou em tal cidade, como marcar.
+2. Fez uma pergunta ou contou uma dificuldade num comentário do seu post: comentário com "?" ou com "não consigo", "tenho dificuldade", "preciso muito", "me ajuda", "como faz", "como faço", "não sei", "sempre erro", "travei", "desisto".
+3. A mesma coisa num post de concorrente.
+4. Comentou num post seu.
+5. Curtiu um post seu.
+6. Comentou num post de concorrente.
+7. Curtiu um post de concorrente.
 
-Dentro de cada grupo, vale a nota do script. O `coletar` já entrega os leads nesta ordem. A ordem é uma régua de prioridade, não prova de que a pessoa quer comprar: curtida e comentário são só um rastro de interesse.
+O script detecta os grupos 1 a 3 pelo texto do comentário e devolve em `sinal` o comentário que deu a prioridade (`tipo`: `compra` ou `duvida`; `lado`: `eu` ou `concorrente`; `conta`; `comentario`). Dentro de cada grupo, vale a nota do script. O `coletar` já entrega os leads nesta ordem. A ordem é uma régua de prioridade, não prova de que a pessoa quer comprar: curtida e comentário são só um rastro de interesse.
 
 ## Antes de escrever: leia a bio
 
@@ -19,7 +22,8 @@ Profissional de outra área (dentista, médica, advogada, professora) é pacient
 - marca, loja, clínica ou perfil de empresa sem pessoa por trás;
 - quem parece menor de idade;
 - quem fala de transtorno alimentar, luto ou doença grave na bio (abordagem comercial ali é desrespeito);
-- (sem marcar) quem não tem na bio nem nos dados nenhum fato concreto para o relacionamento: deixe fora desta lista e não invente um fato. Ela continua disponível para outra rodada.
+- (sem marcar) quem não tem na bio nem nos dados nenhum fato concreto para o relacionamento: deixe fora desta lista e não invente um fato. Ela continua disponível para outra rodada. Quem tem `sinal` (pergunta, dificuldade ou pedido de atendimento) fica mesmo com a bio vazia: o comentário faz o papel do fato.
+- (sem marcar) um "?" que não é dúvida de verdade ("cadê o link?", "onde comprou?") também dá `sinal`. Ela fica na lista, mas a mensagem usa o perfil dela, como num comentário comum.
 
 Perfil fechado entra na lista: a bio aparece, os posts não. Tire o fato do relacionamento só da bio.
 
@@ -37,21 +41,24 @@ Toda primeira mensagem tem as quatro partes, nesta ordem. Cada parte vira uma li
 ### O motivo depende da origem
 
 - **Interagiu no seu perfil:** diga o que ela fez e em qual post. "Vi que vc curtiu meu post sobre café da manhã". Comentou: cite o tema do post, não repita o comentário inteiro.
-- **Veio de concorrente:** o motivo sai do perfil dela. Nunca diga onde você a achou e nunca cite o concorrente nem o comentário que ela fez lá. Ela não te conhece, então diga quem você é numa frase curta, sem oferta: "Sou a Ana, nutri aqui do Insta, e vi que vc faz CrossFit 5x na semana".
-- O comentário que ela fez (inclusive uma dor, como "preciso muito disso" num post sobre compulsão) serve para você entender a pessoa. Não entra na primeira mensagem.
+- **Veio de concorrente:** o motivo sai do perfil dela. Não diga onde você a achou e não cite o concorrente nem o comentário que ela fez lá. Ela não te conhece, então diga quem você é numa frase curta, sem oferta: "Sou a Ana, nutri aqui do Insta, e vi que vc faz CrossFit 5x na semana". A única exceção é a dúvida, logo abaixo.
+- **Fez uma pergunta ou contou uma dificuldade (`sinal.tipo` = `duvida`):** o motivo é a pergunta dela, e a parte 2 responde em uma frase curta, certa e sem oferta. No seu post: "Vi sua pergunta no meu post do café da manhã: pode sim trocar o pão por tapioca". Em concorrente, diga quem você é e onde ela perguntou: "Sou a Ana, nutri, e vi sua pergunta sobre jejum no post da @fulana: pra quem treina cedo, ...". O script só aceita o @ do concorrente em quem tem dúvida naquele perfil. A parte 3 pode ser uma pergunta leve sobre a própria dúvida (ou o fato da bio, se houver um bom). Responda só o que se responde com segurança em uma frase; se a dúvida pede avaliação individual, diga isso em vez de chutar.
+- **Pediu atendimento (`sinal.tipo` = `compra`):** no seu post, responda o que ela perguntou ("Atendo online sim!") e siga com os 4 elementos; aqui pode falar de consulta e atendimento, mas não mande link, preço por escrito nem desconto na primeira mensagem. Em post de concorrente, não cite a pergunta nem o concorrente: apresente-se e puxe conversa pelo perfil dela, como em qualquer lead de concorrente. Ela está procurando nutri agora, por isso vem no topo.
+- Fora desses casos, o comentário que ela fez (inclusive uma dor, como "preciso muito disso" num post sobre compulsão) serve para você entender a pessoa. Não entra na primeira mensagem.
 
 ### A pergunta
 
 - Uma pergunta só, curta, que se responde sem pensar.
 - Só sobre o fato do perfil: prova, esporte, profissão, cidade, filho. "Faz tempo que vc corre?"
-- Nunca sobre hábito, alimentação, corpo, peso ou dificuldade. Isso vem depois que ela responder.
+- Nunca sobre hábito, alimentação, corpo, peso ou dificuldade, a não ser que ela tenha perguntado sobre isso num comentário. Fora disso, vem depois que ela responder.
 - Perfil sem gancho para pergunta: mande sem pergunta.
 
 ## Régua de escrita
 
 Confira cada mensagem contra esta lista antes de entregar. O script recusa a mensagem que falhar nos itens mecânicos.
 
-- Até umas 45 palavras. Registro de Direct: "vc", "tá", "tb" (ou o jeito dela, ver o último item).
+- Até umas 45 palavras, inclusive quando a mensagem responde uma dúvida (a resposta fica curta).
+- Nenhuma parte termina em ponto final (o script tira sozinho). Ponto no meio da frase, "!" e "?" ficam. Registro de Direct: "vc", "tá", "tb" (ou o jeito dela, ver o último item).
 - No máximo 1 emoji. Sem travessão, sem negrito, sem link.
 - Sem oferta: nada de consulta, atendimento, agenda, acompanhamento, plano alimentar, desconto, "te mando umas receitas".
 - Não diga o que a pessoa sente ou vive ("imagino que a rotina seja corrida", "sei como é difícil").
@@ -62,7 +69,7 @@ Confira cada mensagem contra esta lista antes de entregar. O script recusa a men
 - Nenhuma mensagem igual à outra. Texto repetido faz a conta parecer robô.
 - A nutricionista mostrou como ela escreve (uma mensagem dela, um "eu falo assim")? Siga o jeito dela no lugar do registro padrão, mantendo os 4 elementos e a régua.
 
-## Três exemplos (terça, 14h, nutri esportiva Ana)
+## Quatro exemplos (terça, 14h, nutri esportiva Ana)
 
 Carol comentou "amei essa receita!" no post de panqueca proteica da Ana. Bio: "Mãe do Theo | Corredora amadora | Floripa".
 
@@ -86,7 +93,7 @@ Rafael curtiu um post de concorrente. Bio: "Engenheiro | CrossFit 5x/semana | Cu
  "porque": "curtiu post de concorrente; treina 5x por semana"}
 ```
 
-Juliana comentou "preciso muito disso" num post de concorrente sobre compulsão à noite. Bio: "Advogada | 40+ | buscando equilíbrio". A dor fica de fora da mensagem.
+Juliana comentou "amei esse post 👏" num post de concorrente sobre fome à noite. Bio: "Advogada | 40+ | buscando equilíbrio". Comentário sem pergunta fica de fora da mensagem.
 
 ```json
 "ju.lima": {"partes": [
@@ -95,6 +102,17 @@ Juliana comentou "preciso muito disso" num post de concorrente sobre compulsão 
   "Atua em qual área?",
   "Se precisar de algo, conta comigo. Uma boa terça pra vc!"],
  "porque": "comentou em post de concorrente sobre fome à noite; 40+"}
+```
+
+Bruna comentou "mas dá pra treinar em jejum?" num post da concorrente @nutrifulana. Bio vazia. A pergunta é o motivo, e a resposta vem na parte 2.
+
+```json
+"bru.alves": {"partes": [
+  "Oi, Bruna, boa tarde!",
+  "Sou a Ana, nutri, e vi sua pergunta no post da @nutrifulana: dá pra treinar em jejum sim, se o treino for leve e vc se sentir bem",
+  "Vc treina de manhã cedo?",
+  "Qualquer coisa, me chama. Uma boa terça pra vc"],
+ "porque": "perguntou sobre treino em jejum em post de concorrente"}
 ```
 
 ## Depois que ela responde
