@@ -57,8 +57,8 @@ O lead precisa ter mais de 1.000 seguidores (1.000 exatos fica fora). O script a
 ### 4. Custo e coleta
 
 1. Rode `estimar` e diga a ela: "Esta rodada deve custar uns US$ X no Apify (`custo_provavel_usd`), e eu travo o gasto em no máximo US$ T (`teto_usd`). Você tem US$ Y este mês. Posso rodar?"
-2. Teto maior que a sobra: rode de novo com `--posts 1 --curtidas 30 --comentarios 20` e mostre o novo teto. Ainda não cabe: diga que o saldo não cobre a rodada e, se houver fila, ofereça conferir só um lote dela (veja Fila).
-3. Com o sim: rode `coletar` com as mesmas opções e `--teto-usd` igual ao teto aprovado. Avise que o tempo varia com a quantidade de perfis. O script reúne as interações por pessoa, reaproveita perfis já conferidos e consulta todos os novos, inclusive a fila, em lotes de até 120. Comentários mudam a prioridade. Dados que o Apify não entregar ficam na fila.
+2. Se a estimativa retornar `modo: fila`, siga a rotina Fila. Se retornar `modo: busca` e o teto superar o saldo, estime de novo com `--posts 1 --curtidas 30 --comentarios 20`. Se ainda superar o saldo, informe e pare.
+3. Com o sim para a busca, rode `coletar` com as mesmas opções e `--teto-usd` igual ao teto aprovado. A skill guarda os @s descobertos antes de consultar os perfis, consulta até 300 por rodada e salva o avanço a cada lote concluído. Os demais entram na próxima rodada. Quando a fila acaba, volta a buscar em posts ou interações ainda por ler.
 
 ### 5. Escolher e escrever
 
@@ -87,7 +87,7 @@ Abra `references/abordagem.md` e siga. Depois:
 2. No chat, uma linha por pessoa, numerada, na ordem de envio: nome, link do perfil, de onde veio e, em uma frase, por que ela. Logo abaixo, a mensagem num bloco só dela, pronta para copiar. Quem tem `sinal`: mostre o comentário dela acima da mensagem, para a nutri conferir a resposta.
 3. Feche com: "No painel, marque Abordei ou Ignorado em cada lead e use Copiar para a skill, depois cole aqui. Ou me diz quais você enviou (ex.: 1, 3, 5) que eu registro."
 
-Se houve falha na consulta de perfis ou ficaram pessoas na fila, informe quantas foram conferidas, quantas ficaram pendentes e que é possível continuar pela Fila. Se a coleta completa devolveu poucos leads, explique pelos números do `funil` e de `descartes_por_motivo`, e sugira ler mais posts ou outro concorrente. Não baixe o mínimo de seguidores por conta própria.
+Informe quantos perfis foram conferidos, quantos restam na fila (`ficaram_na_fila_para_a_proxima_rodada`) e quantos aguardam nova tentativa por falta de dados do Apify (`perfis_sem_dados`). Se a coleta completa devolveu poucos leads, explique pelos números do `funil` e de `descartes_por_motivo`, e sugira ler mais posts ou outro concorrente. Não baixe o mínimo de seguidores por conta própria.
 
 Ela pede para ver a lista de novo: abra o painel da rodada (está na pasta). Rodar o `relatorio` de novo com as mesmas pessoas só funciona na mesma rodada; numa rodada nova, quem já foi sugerido não volta.
 
@@ -111,11 +111,11 @@ Rode `pendentes`.
 
 ## Fila
 
-A fila é o arquivo `~/prospectar-pacientes/<perfil>/fila.json`. Guarda pessoas que interagiram e ainda aguardam a consulta de perfil. Inclui a fila das versões antigas e os perfis para os quais o Apify não entregou dados. O `coletar` inclui a fila de cada rodada.
+A fila local guarda quem interagiu e ainda aguarda consulta. A skill aproveita a fila das versões antigas. Com gente pendente, a próxima rodada começa pela fila, sem reler posts nem interações.
 
-1. Conte a fila: `conferir-fila --so-estimar` mostra quantas pessoas há (`na_fila`) e o custo (`custo_provavel_usd`, `teto_usd`). Não gasta nada.
+1. Conte a fila: `conferir-fila --so-estimar` mostra quantas pessoas há (`na_fila`) e o custo (`custo_provavel_usd`, `teto_usd`). Não gasta nada. Se a fila estiver vazia e houver `rodada_incompleta`, use `conferir-fila` para recuperar a lista já conferida com custo zero.
 2. Diga a ela o custo e o saldo (`status`) e pergunte se pode rodar.
-3. Com o sim: `conferir-fila` com as mesmas opções da estimativa e `--teto-usd` igual ao teto aprovado. Confere toda a fila sem reler posts nem interações. Para conferir só uma quantidade escolhida por causa do orçamento, use `--max-perfis N` na estimativa e na execução. Fila vazia: ele para e avisa.
+3. Com o sim: `conferir-fila` com as mesmas opções da estimativa e `--teto-usd` igual ao teto aprovado. O padrão é até 300 perfis. Se precisar gastar menos, use `--max-perfis N` na estimativa e na execução. Quem ficar sem dados do Apify pode ser tentado novamente a pedido dela com `--tentar-sem-dados`, na estimativa e na execução.
 4. Siga pelo passo 5 da Rodada (escolher e escrever).
 
 ## Resumo
@@ -126,10 +126,11 @@ Rode `resumo --dias 7` (ou o período que ela pedir). Mostre abordagens, respost
 
 | Falha | Faça |
 |---|---|
-| `coletar` diz "nenhum post com interação" | Nenhuma conta lida teve post recente, fora os fixados, com curtida ou comentário visível (conta fechada, sem posts ou sem interação). Diga quais (`contas_sem_posts`) e peça outro concorrente. |
-| Uma conta em `contas_sem_posts`, as outras ok | Siga com as outras e avise qual ficou de fora. |
-| Erro do Apify no meio da coleta | Mostre o erro real. Saldo não cobre: diga e pare. Outro erro: rode `coletar` mais uma vez (avise que pode gastar de novo até o teto); falhou de novo, pare e mostre o erro. |
-| `falha_na_consulta_de_perfis` ou “o Apify retornou mais interações que o previsto” | Mostre o erro real e o que já foi conferido. Retome as consultas pela Fila após confirmar o novo custo com ela. |
+| Busca sem posts selecionados | A janela recente pode já ter sido lida ou não ter interações acessíveis. Entregue os perfis já conferidos que seguem disponíveis, se houver. Para buscar mais, ofereça ampliar a quantidade de posts ou ler outro concorrente. |
+| Posts sem retorno do Apify (`posts_sem_retorno`) | Informe quantos ficaram sem retorno. Se ela pedir para tentar esses posts novamente, use `--tentar-posts-sem-retorno` na estimativa e na execução da próxima busca. |
+| Uma conta em `contas_sem_posts`, as outras ok | Siga com as outras e avise qual ficou sem posts pendentes. |
+| Erro ou interrupção no meio da busca | Informe o erro, consulte a estimativa de novo e peça aprovação para continuar. A skill guardou os resultados concluídos. A chamada interrompida pode ter gerado cobrança. |
+| `falha_na_consulta_de_perfis` | Mostre o erro real, quantos perfis já foram conferidos e quantos podem ser retomados pela Fila. |
 | “o teto da rodada subiu” | Mostre a nova estimativa e espere a aprovação dela. A coleta ainda não começou. |
 | `python3` não existe | Diga que a skill precisa do Python 3.9 ou mais novo instalado e pare. |
 | Erro "sem acesso à internet neste ambiente" ou "não consegui gravar" (sandbox do Codex) | O script precisa de rede (api.apify.com) e de gravar em `~/prospectar-pacientes` e `~/.config/prospectar-pacientes`. Se o ambiente oferece pedir permissão para sair do sandbox, rode o mesmo comando de novo pedindo. Não oferece, ou ela negou: explique que a coleta não roda neste modo e que ela precisa abrir o Codex com acesso à rede e a essas pastas; pare. |

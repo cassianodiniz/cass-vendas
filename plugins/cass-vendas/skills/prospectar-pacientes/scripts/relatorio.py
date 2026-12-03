@@ -229,10 +229,14 @@ def planilha(caminho: Path, dados: dict, escolhidos: list[dict], reg: dict, cfg:
         [f"3. Consultei {f.get('perfis_consultados', f['conferidas'])} perfis e conferi {f['conferidas']}. "
          f"O filtro tira quem tem {minimo} seguidores ou menos, "
          "quem vende na mesma área (nutrição, treino, estética, suplemento), marca ou loja."
+         + (f" Recuperei {f['perfis_recuperados']} perfis que já tinham sido conferidos antes da interrupção."
+            if f.get('perfis_recuperados') else "")
          + (f" Reaproveitei {f['vistos_antes_sem_mensagem']} perfis já conferidos e disponíveis para abordagem."
             if f.get('vistos_antes_sem_mensagem') else "")
          + (f" Ficaram {f['ficaram_na_fila_para_a_proxima_rodada']} perfis pendentes de consulta."
-            if f.get('ficaram_na_fila_para_a_proxima_rodada') else "")],
+            if f.get('ficaram_na_fila_para_a_proxima_rodada') else "")
+         + (f" Há {f['perfis_sem_dados']} perfis sem retorno do Apify, disponíveis para nova tentativa."
+            if f.get('perfis_sem_dados') else "")],
         [f"4. Sobraram {f['passaram_no_filtro']} pessoas. As {len(escolhidos)} da aba \"Leads de hoje\" têm mensagem pronta."],
         [""],
         ["Como abordar (os 4 elementos da primeira mensagem)"],

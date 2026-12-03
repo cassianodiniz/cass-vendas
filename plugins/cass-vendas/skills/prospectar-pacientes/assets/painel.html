@@ -176,9 +176,11 @@ const etapas = [
     f.vieram_da_fila_da_rodada_anterior, "Adicionadas da fila anterior", "pessoas da fila que não apareceram nas interações de hoje"]] : []),
   ...(f.perfis_consultados == null ? [] : [[f.perfis_consultados, "Perfis enviados para consulta", "compara com o número de perfis que o Apify devolveu"]]),
   [f.conferidas, "Perfis conferidos agora", "seguidores e bio verificados nesta rodada"],
+  ...(f.perfis_recuperados ? [[f.perfis_recuperados, "Perfis recuperados", "consulta salva antes da interrupção"]] : []),
   ...(f.ficaram_na_fila_para_a_proxima_rodada ? [[
     f.ficaram_na_fila_para_a_proxima_rodada, "Pendentes na fila",
-    "perfis ainda sem dados, disponíveis para uma nova consulta"]] : []),
+    "perfis guardados para a próxima rodada"]] : []),
+  ...(f.perfis_sem_dados ? [[f.perfis_sem_dados, "Sem retorno do Apify", "perfis disponíveis para uma nova tentativa"]] : []),
   ...(f.vistos_antes_sem_mensagem ? [[
     f.vistos_antes_sem_mensagem, "Perfis reaproveitados", "já conferidos antes e ainda disponíveis para abordagem"]] : []),
   [f.passaram_no_filtro, "Passaram no filtro", `mais de ${num(DADOS.minimo)} seguidores, não vende na mesma área, não é marca`],

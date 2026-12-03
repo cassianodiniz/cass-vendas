@@ -9,7 +9,7 @@ Plugin com skills de vendas para nutricionistas. Funciona no Claude Code e no Co
 - Começa pelo seu @ e pelos concorrentes. Se quiser buscar conexões com quem interagiu nos seus posts, informe alguns @s de pacientes atuais.
 - Lê o seu perfil e confirma com você quem é o seu paciente.
 - Coleta as curtidas e os comentários pelo Apify, com a **sua** chave.
-- Consulta todos os perfis novos da rodada em lotes de até 120. A fila mantém os perfis que ainda aguardam dados.
+- Salva os perfis encontrados e consulta até 300 por rodada. Retoma a fila antes de buscar em outros posts.
 - Tira quem tem 1.000 seguidores ou menos, quem vende na mesma área, marcas e lojas.
 - Escreve a primeira mensagem de cada pessoa em 4 partes, sem oferta.
 - Entrega uma planilha Excel e um painel HTML com botão de copiar.
